@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KPI Performance Dashboard - Realtime</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root {
+  --primary: #1e3a5f;
+  --secondary: #2c5282;
+  --accent: #38a169;
+  --danger: #e53e3e;
+  --warning: #d69e2e;
+  --bg: #f0f4f8;
+  --card-bg: #ffffff;
+  --text: #1a202c;
+  --text-muted: #718096;
+  --border: #e2e8f0;
+  --shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+  --shadow-lg: 0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+header {
+  background: linear-gradient(135deg, var(--primary), var(--secondary));
+  color: white;
+  padding: 1.5rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+header h1 { font-size: 1.5rem; font-weight: 700; }
+header .subtitle { opacity: 0.85; font-size: 0.9rem; }
+.live-badge {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  background: rgba(255,255,255,0.15); padding: 0.4rem 1rem;
+  border-radius: 9999px; font-size: 0.85rem; font-weight: 600;
+}
+.live-dot { width: 8px; height: 8px; background: #48bb78; border-radius: 50%; animation: pulse 2s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.container { max-width: 1400px; margin: 0 auto; padding: 1.5rem; }
+.toolbar {
+  display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;
+  margin-bottom: 1.5rem;
+}
+select, button {
+  padding: 0.6rem 1rem; border-radius: 8px; border: 1px solid var(--border);
+  font-size: 0.95rem; background: var(--card-bg); cursor: pointer;
+  transition: all 0.2s;
+}
+select:focus, button:hover { border-color: var(--secondary); outline: none; }
+.btn-primary {
+  background: var(--primary); color: white; border: none; font-weight: 600;
+}
+.btn-primary:hover { background: var(--secondary); }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.25rem; margin-bottom: 1.5rem;
+}
+.kpi-card {
+  background: var(--card-bg); border-radius: 16px; padding: 1.5rem;
+  box-shadow: var(--shadow); transition: transform 0.2s, box-shadow 0.2s;
+  position: relative; overflow: hidden;
+}
+.kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.kpi-card::before {
+  content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%;
+}
+.kpi-card.green::before { background: var(--accent); }
+.kpi-card.blue::before { background: #4299e1; }
+.kpi-card.orange::before { background: var(--warning); }
+.kpi-card.red::before { background: var(--danger); }
+.kpi-card.purple::before { background: #805ad5; }
+.kpi-card.teal::before { background: #319795; }
+.kpi-label { color: var(--text-muted); font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.kpi-value { font-size: 2rem; font-weight: 700; margin: 0.5rem 0; color: var(--primary); }
+.kpi-change {
+  font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.3rem;
+}
+.kpi-change.up { color: var(--accent); }
+.kpi-change.down { color: var(--danger); }
+.kpi-change.neutral { color: var(--text-muted); }
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 1.5rem; margin-bottom: 1.5rem;
+}
+.chart-card {
+  background: var(--card-bg); border-radius: 16px; padding: 1.5rem;
+  box-shadow: var(--shadow);
+}
+.chart-card.full-width { grid-column: 1 / -1; }
+.chart-title { font-size: 1.1rem; font-weight: 700; color: var(--primary); margin-bottom: 1rem; }
+.table-card {
+  background: var(--card-bg); border-radius: 16px; padding: 1.5rem;
+  box-shadow: var(--shadow); overflow-x: auto;
+}
+.table-card table { width: 100%; border-collapse: collapse; min-width: 600px; }
+.table-card th, .table-card td { padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+.table-card th { background: var(--bg); color: var(--primary); font-weight: 700; font-size: 0.85rem; text-transform: uppercase; }
+.table-card tr:hover { background: #f7fafc; }
+.table-card td { font-size: 0.9rem; }
+.badge {
+  display: inline-block; padding: 0.25rem 0.75rem; border-radius: 9999px;
+  font-size: 0.75rem; font-weight: 700;
+}
+.badge-success { background: #c6f6d5; color: #22543d; }
+.badge-warning { background: #fefcbf; color: #744210; }
+.badge-danger { background: #fed7d7; color: #742a2a; }
+.badge-info { background: #bee3f8; color: #2a4365; }
+.loading-overlay {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(255,255,255,0.9); display: flex; flex-direction: column;
+  justify-content: center; align-items: center; z-index: 9999; transition: opacity 0.3s;
+}
+.loading-overlay.hidden { opacity: 0; pointer-events: none; }
+.spinner { width: 50px; height: 50px; border: 4px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.last-update { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.5rem; }
+.tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 2px solid var(--border); }
+.tab { padding: 0.75rem 1.5rem; cursor: pointer; font-weight: 600; color: var(--text-muted); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.2s; }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+.tab:hover { color: var(--primary); }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+.progress-bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; margin-top: 0.5rem; }
+.progress-bar .fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+.progress-bar .fill.green { background: var(--accent); }
+.progress-bar .fill.blue { background: #4299e1; }
+.progress-bar .fill.orange { background: var(--warning); }
+.progress-bar .fill.red { background: var(--danger); }
+</style>
+</head>
+<body>
+<div class="loading-overlay" id="loading">
+  <div class="spinner"></div>
+  <p style="margin-top:1rem; color:var(--primary); font-weight:600;">Memuat data KPI...</p>
+</div>
+
+<header>
+  <div>
+    <h1>📊 KPI Performance Dashboard</h1>
+    <div class="subtitle">Monitoring Performa Contact Center & Digital Channels</div>
+  </div>
+  <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <div class="live-badge"><span class="live-dot"></span> LIVE</div>
+    <div class="last-update" id="lastUpdate">Terakhir diperbarui: -</div>
+  </div>
+</header>
+
+<div class="container">
+  <div class="toolbar">
+    <select id="projectFilter">
+      <option value="all">Semua Project</option>
+    </select>
+    <select id="monthFilter">
+      <option value="all">Semua Bulan</option>
+    </select>
+    <button class="btn-primary" onclick="refreshData()">🔄 Refresh Data</button>
+    <button class="btn-primary" onclick="toggleAutoRefresh()" id="autoBtn">⏸ Auto Refresh</button>
+  </div>
+
+  <div class="kpi-grid" id="kpiGrid"></div>
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" onclick="switchTab('calls')">📞 Inbound Calls</div>
+    <div class="tab" onclick="switchTab('digital')">💬 Digital Channels</div>
+    <div class="tab" onclick="switchTab('scr')">📈 SCR & SLA</div>
+    <div class="tab" onclick="switchTab('tickets')">🎫 Ticket Kategori</div>
+  </div>
+
+  <div id="tab-calls" class="tab-content active">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-title">Tren Call Offered vs Accepted</div>
+        <canvas id="callTrendChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Distribusi Abandon Call</div>
+        <canvas id="abandonChart"></canvas>
+      </div>
+      <div class="chart-card full-width">
+        <div class="chart-title">Performa Harian - Call Volume</div>
+        <canvas id="dailyCallChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-digital" class="tab-content">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-title">Total Interaksi Digital per Channel</div>
+        <canvas id="digitalChannelChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Respon Time vs Handling Time</div>
+        <canvas id="responseTimeChart"></canvas>
+      </div>
+      <div class="chart-card full-width">
+        <div class="chart-title">Tren Digital Interaksi Harian</div>
+        <canvas id="dailyDigitalChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-scr" class="tab-content">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-title">SCR Realisasi vs Target</div>
+        <canvas id="scrChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Service Level (SL) Harian</div>
+        <canvas id="slChart"></canvas>
+      </div>
+      <div class="chart-card full-width">
+        <div class="chart-title">Perbandingan SCR antar Project</div>
+        <canvas id="scrProjectChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-tickets" class="tab-content">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-title">Distribusi Kategori Tiket</div>
+        <canvas id="ticketCategoryChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Top Kategori Isu</div>
+        <canvas id="topCategoryChart"></canvas>
+      </div>
+    </div>
+    <div class="table-card" style="margin-top:1.5rem;">
+      <div class="chart-title">Detail Data Harian</div>
+      <table id="detailTable">
+        <thead><tr></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1FV0wUEW69yFQZQatcjAW3tkodKiCobYvzgjAE2nVIWA/export?format=csv&gid=387915819';
+let rawData = [];
+let charts = {};
+let autoRefreshInterval = null;
+let isAutoRefresh = true;
+
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim());
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const values = line.split(',');
+    const row = {};
+    headers.forEach((h, idx) => {
+      row[h] = values[idx] !== undefined ? values[idx].trim() : '';
+    });
+    rows.push(row);
+  }
+  return { headers, rows };
+}
+
+function parseNumber(val) {
+  if (!val || val === '' || val === 'Freeze' || val === '#VALUE!') return 0;
+  const num = parseFloat(val.toString().replace(/,/g, '').replace(/%/g, ''));
+  return isNaN(num) ? 0 : num;
+}
+
+function parsePercent(val) {
+  if (!val || val === '' || val === '#VALUE!') return 0;
+  const num = parseFloat(val.toString().replace(/%/g, ''));
+  return isNaN(num) ? 0 : num;
+}
+
+async function fetchData() {
+  try {
+    const response = await fetch(SHEET_URL + '&t=' + Date.now());
+    if (!response.ok) throw new Error('Gagal mengambil data');
+    const text = await response.text();
+    const parsed = parseCSV(text);
+    rawData = parsed.rows.filter(r => r.PROJECT && r.PROJECT.trim() !== '');
+    return rawData;
+  } catch (e) {
+    console.error('Fetch error:', e);
+    return rawData;
+  }
+}
+
+function populateFilters() {
+  const projects = [...new Set(rawData.map(r => r.PROJECT).filter(p => p))];
+  const months = [...new Set(rawData.map(r => r.MONTH).filter(m => m))];
+  const projectSelect = document.getElementById('projectFilter');
+  const monthSelect = document.getElementById('monthFilter');
+  projectSelect.innerHTML = '<option value="all">Semua Project</option>';
+  monthsSelect = '<option value="all">Semua Bulan</option>';
+  projects.forEach(p => projectSelect.innerHTML += `<option value="${p}">${p}</option>`);
+  months.forEach(m => monthSelect.innerHTML += `<option value="${m}">${m}</option>`);
+}
+
+function getFilteredData() {
+  const project = document.getElementById('projectFilter').value;
+  const month = document.getElementById('monthFilter').value;
+  return rawData.filter(r => {
+    const pMatch = project === 'all' || r.PROJECT === project;
+    const mMatch = month === 'all' || r.MONTH === month;
+    return pMatch && mMatch;
+  });
+}
+
+function calculateKPIs(data) {
+  const totalOffered = data.reduce((s, r) => s + parseNumber(r['Call Offered (Inbound)']), 0);
+  const totalAccepted = data.reduce((s, r) => s + parseNumber(r['Accepted Call (Inbound)']), 0);
+  const totalAbandon = data.reduce((s, r) => s + parseNumber(r['Abandon Call (Inbound)']), 0);
+  const totalCallMinutes = data.reduce((s, r) => s + parseNumber(r['Call Minute']), 0);
+  const totalDigital = data.reduce((s, r) => s + parseNumber(r['Total Digital']), 0);
+  const avgSCR = data.length > 0 ? data.reduce((s, r) => s + parsePercent(r['Realisasi SCR']), 0) / data.filter(r => r['Realisasi SCR']).length : 0;
+  const avgSL = data.length > 0 ? data.reduce((s, r) => s + parsePercent(r['SL']), 0) / data.filter(r => r['SL']).length : 0;
+  const avgAHT = data.length > 0 ? data.reduce((s, r) => s + parseNumber(r['AHT (Inbound)']), 0) / data.filter(r => r['AHT (Inbound)']).length : 0;
+  const avgResponseTime = data.length > 0 ? data.reduce((s, r) => s + parseNumber(r['Respon Time Digital']), 0) / data.filter(r => r['Respon Time Digital']).length : 0;
+  const avgHandlingTime = data.length > 0 ? data.reduce((s, r) => s + parseNumber(r['Handling TIme Digital']), 0) / data.filter(r => r['Handling TIme Digital']).length : 0;
+  const totalInformasi = data.reduce((s, r) => s + parseNumber(r['Informasi']), 0);
+  const totalPermintaan = data.reduce((s, r) => s + parseNumber(r['Permintaan']), 0);
+  const totalKomplain = data.reduce((s, r) => s + parseNumber(r['Komplain']), 0);
+  const totalNonPengaduan = data.reduce((s, r) => s + parseNumber(r['Non Pengaduan']), 0);
+  return { totalOffered, totalAccepted, totalAbandon, totalCallMinutes, totalDigital, avgSCR, avgSL, avgAHT, avgResponseTime, avgHandlingTime, totalInformasi, totalPermintaan, totalKomplain, totalNonPengaduan };
+}
+
+function renderKPIs(kpis) {
+  const abandonRate = kpis.totalOffered > 0 ? (kpis.totalAbandon / kpis.totalOffered * 100).toFixed(1) : 0;
+  const scrStatus = kpis.avgSCR >= 95 ? 'badge-success' : kpis.avgSCR >= 80 ? 'badge-warning' : 'badge-danger';
+  const slStatus = kpis.avgSL >= 95 ? 'badge-success' : kpis.avgSL >= 80 ? 'badge-warning' : 'badge-danger';
+  const grid = document.getElementById('kpiGrid');
+  grid.innerHTML = `
+    <div class="kpi-card blue">
+      <div class="kpi-label">Total Call Offered</div>
+      <div class="kpi-value">${kpis.totalOffered.toLocaleString()}</div>
+      <span class="badge badge-info">Inbound</span>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-label">Accepted Call</div>
+      <div class="kpi-value">${kpis.totalAccepted.toLocaleString()}</div>
+      <span class="badge badge-success">Terjawab</span>
+    </div>
+    <div class="kpi-card orange">
+      <div class="kpi-label">Abandon Rate</div>
+      <div class="kpi-value">${abandonRate}%</div>
+      <div class="progress-bar"><div class="fill ${abandonRate > 10 ? 'red' : 'green'}" style="width:${Math.min(abandonRate, 100)}%"></div></div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-label">Total Call Minutes</div>
+      <div class="kpi-value">${(kpis.totalCallMinutes / 60).toFixed(1)}h</div>
+      <span class="badge badge-info">${kpis.totalCallMinutes.toLocaleString()} menit</span>
+    </div>
+    <div class="kpi-card teal">
+      <div class="kpi-label">Avg AHT</div>
+      <div class="kpi-value">${kpis.avgAHT.toFixed(0)}s</div>
+      <span class="badge badge-info">Average Handle Time</span>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-label">Realisasi SCR</div>
+      <div class="kpi-value">${kpis.avgSCR.toFixed(1)}%</div>
+      <span class="badge ${scrStatus}">${kpis.avgSCR >= 95 ? 'On Target' : 'Perlu Perhatian'}</span>
+    </div>
+    <div class="kpi-card blue">
+      <div class="kpi-label">Service Level</div>
+      <div class="kpi-value">${kpis.avgSL.toFixed(1)}%</div>
+      <span class="badge ${slStatus}">${kpis.avgSL >= 95 ? 'On Target' : 'Perlu Perhatian'}</span>
+    </div>
+    <div class="kpi-card orange">
+      <div class="kpi-label">Total Digital Interaksi</div>
+      <div class="kpi-value">${kpis.totalDigital.toLocaleString()}</div>
+      <span class="badge badge-info">All Channels</span>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-label">Avg Response Time</div>
+      <div class="kpi-value">${kpis.avgResponseTime.toFixed(0)}s</div>
+      <span class="badge badge-info">Digital</span>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-label">Total Tiket</div>
+      <div class="kpi-value">${(kpis.totalInformasi + kpis.totalPermintaan + kpis.totalKomplain + kpis.totalNonPengaduan).toLocaleString()}</div>
+      <span class="badge badge-info">Info + Request + Complaint</span>
+    </div>
+  `;
+}
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+function renderCallCharts(data) {
+  const dates = data.map(r => r.DATE).filter((v, i, a) => a.indexOf(v) === i);
+  const projects = [...new Set(data.map(r => r.PROJECT))];
+  const colors = ['#1e3a5f', '#4299e1', '#38a169', '#d69e2e', '#e53e3e', '#805ad5', '#319795'];
+  
+  destroyChart('callTrend');
+  const ctx1 = document.getElementById('callTrendChart').getContext('2d');
+  charts['callTrend'] = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: dates.slice(0, 15),
+      datasets: [
+        { label: 'Call Offered', data: dates.slice(0, 15).map(d => data.filter(r => r.DATE === d).reduce((s, r) => s + parseNumber(r['Call Offered (Inbound)']), 0)), borderColor: '#4299e1', backgroundColor: 'rgba(66,153,225,0.1)', tension: 0.3, fill: true },
+        { label: 'Accepted', data: dates.slice(0, 15).map(d => data.filter(r => r.DATE === d).reduce((s, r) => s + parseNumber(r['Accepted Call (Inbound)']), 0)), borderColor: '#38a169', backgroundColor: 'rgba(56,161,105,0.1)', tension: 0.3, fill: true }
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+  });
+
+  destroyChart('abandon');
+  const ctx2 = document.getElementById('abandonChart').getContext('2d');
+  const abandonByProject = projects.map((p, i) => {
+    const pData = data.filter(r => r.PROJECT === p);
+    const offered = pData.reduce((s, r) => s + parseNumber(r['Call Offered (Inbound)']), 0);
+    const abandon = pData.reduce((s, r) => s + parseNumber(r['Abandon Call (Inbound)']), 0);
+    return offered > 0 ? (abandon / offered * 100) : 0;
+  });
+  charts['abandon'] = new Chart(ctx2, {
+    type: 'bar',
+    data: { labels: projects, datasets: [{ label: 'Abandon Rate (%)', data: abandonByProject, backgroundColor: colors.slice(0, projects.length).map(c => c + 'cc') }] },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100 } } }
+  });
+
+  destroyChart('dailyCall');
+  const ctx3 = document.getElementById('dailyCallChart').getContext('2d');
+  const dateLabels = dates.slice(0, 20);
+  const datasets = projects.map((p, i) => ({
+    label: p, data: dateLabels.map(d => data.filter(r => r.PROJECT === p && r.DATE === d).reduce((s, r) => s + parseNumber(r['Call Offered (Inbound)']), 0)),
+    borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length] + '40', tension: 0.3, fill: true
+  }));
+  charts['dailyCall'] = new Chart(ctx3, {
+    type: 'line',
+    data: { labels: dateLabels, datasets },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+  });
+}
+
+function renderDigitalCharts(data) {
+  const channels = ['Email', 'Facebook', 'Instagram', 'Live Chat', 'WhatsApp', 'Chatbot', 'Twitter', 'SMS'];
+  const channelTotals = channels.map(ch => data.reduce((s, r) => s + parseNumber(r[ch]), 0));
+  destroyChart('digitalChannel');
+  const ctx1 = document.getElementById('digitalChannelChart').getContext('2d');
+  charts['digitalChannel'] = new Chart(ctx1, {
+    type: 'doughnut',
+    data: { labels: channels, datasets: [{ data: channelTotals, backgroundColor: ['#1e3a5f','#4299e1','#38a169','#d69e2e','#e53e3e','#805ad5','#319795','#ed8936'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
+
+  const dates = data.map(r => r.DATE).filter((v, i, a) => a.indexOf(v) === i).slice(0, 15);
+  destroyChart('responseTime');
+  const ctx2 = document.getElementById('responseTimeChart').getContext('2d');
+  charts['responseTime'] = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: dates,
+      datasets: [
+        { label: 'Respon Time (s)', data: dates.map(d => { const r = data.filter(x => x.DATE === d); return r.length > 0 ? r.reduce((s, x) => s + parseNumber(x['Respon Time Digital']), 0) / r.length : 0; }), backgroundColor: '#4299e1' },
+        { label: 'Handling Time (s)', data: dates.map(d => { const r = data.filter(x => x.DATE === d); return r.length > 0 ? r.reduce((s, x) => s + parseNumber(x['Handling TIme Digital']), 0) / r.length : 0; }), backgroundColor: '#38a169' }
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+  });
+
+  destroyChart('dailyDigital');
+  const ctx3 = document.getElementById('dailyDigitalChart').getContext('2d');
+  const projects = [...new Set(data.map(r => r.PROJECT))];
+  const colors = ['#1e3a5f', '#4299e1', '#38a169', '#d69e2e', '#e53e3e', '#805ad5', '#319795'];
+  const ds = projects.map((p, i) => ({
+    label: p, data: dates.map(d => data.filter(r => r.PROJECT === p && r.DATE === d).reduce((s, r) => s + parseNumber(r['Total Digital']), 0)),
+    borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length] + '40', tension: 0.3, fill: true
+  }));
+  charts['dailyDigital'] = new Chart(ctx3, {
+    type: 'line',
+    data: { labels: dates, datasets: ds },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+  });
+}
+
+function renderSCRCharts(data) {
+  const dates = data.map(r => r.DATE).filter((v, i, a) => a.indexOf(v) === i).slice(0, 15);
+  const projects = [...new Set(data.map(r => r.PROJECT))];
+  const colors = ['#1e3a5f', '#4299e1', '#38a169', '#d69e2e', '#e53e3e', '#805ad5', '#319795'];
+  
+  destroyChart('scr');
+  const ctx1 = document.getElementById('scrChart').getContext('2d');
+  const scrData = dates.map(d => { const r = data.filter(x => x.DATE === d && x['Realisasi SCR']); return r.length > 0 ? r.reduce((s, x) => s + parsePercent(x['Realisasi SCR']), 0) / r.length : 0; });
+  const slData = dates.map(d => { const r = data.filter(x => x.DATE === d && x['SL']); return r.length > 0 ? r.reduce((s, x) => s + parsePercent(x['SL']), 0) / r.length : 0; });
+  charts['scr'] = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: [
+        { label: 'Realisasi SCR (%)', data: scrData, borderColor: '#38a169', backgroundColor: 'rgba(56,161,105,0.1)', tension: 0.3, fill: true },
+        { label: 'Service Level (%)', data: slData, borderColor: '#4299e1', backgroundColor: 'rgba(66,153,225,0.1)', tension: 0.3, fill: true },
+        { label: 'Target SCR', data: dates.map(() => 95), borderColor: '#e53e3e', borderDash: [5,5], pointRadius: 0 }
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 60, max: 105 } } }
+  });
+
+  destroyChart('sl');
+  const ctx2 = document.getElementById('slChart').getContext('2d');
+  charts['sl'] = new Chart(ctx2, {
+    type: 'bar',
+    data: { labels: dates, datasets: [{ label: 'SL (%)', data: slData, backgroundColor: slData.map(v => v >= 95 ? '#38a169' : v >= 80 ? '#d69e2e' : '#e53e3e') }] },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { min: 60, max: 105 } } }
+  });
+
+  destroyChart('scrProject');
+  const ctx3 = document.getElementById('scrProjectChart').getContext('2d');
+  const scrByProject = projects.map(p => {
+    const pData = data.filter(r => r.PROJECT === p && r['Realisasi SCR']);
+    return pData.length > 0 ? pData.reduce((s, r) => s + parsePercent(r['Realisasi SCR']), 0) / pData.length : 0;
+  });
+  charts['scrProject'] = new Chart(ctx3, {
+    type: 'bar',
+    data: { labels: projects, datasets: [
+      { label: 'Realisasi SCR', data: scrByProject, backgroundColor: scrByProject.map(v => v >= 95 ? '#38a169' : v >= 80 ? '#d69e2e' : '#e53e3e') },
+      { label: 'Target', data: projects.map(() => 95), type: 'line', borderColor: '#e53e3e', borderDash: [5,5], pointRadius: 0 }
+    ] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 60, max: 105 } } }
+  });
+}
+
+function renderTicketCharts(data) {
+  const kpis = calculateKPIs(data);
+  destroyChart('ticketCategory');
+  const ctx1 = document.getElementById('ticketCategoryChart').getContext('2d');
+  charts['ticketCategory'] = new Chart(ctx1, {
+    type: 'doughnut',
+    data: { labels: ['Informasi', 'Permintaan', 'Komplain', 'Non Pengaduan'], datasets: [{ data: [kpis.totalInformasi, kpis.totalPermintaan, kpis.totalKomplain, kpis.totalNonPengaduan], backgroundColor: ['#4299e1', '#38a169', '#e53e3e', '#d69e2e'] }] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
+
+  const catCount = {};
+  data.forEach(r => {
+    ['Top Kategori 1', 'Top Kategori 2', 'Top Kategori 3'].forEach(c => {
+      const val = r[c];
+      if (val && val.trim() !== '') { catCount[val] = (catCount[val] || 0) + 1; }
+    });
+  });
+  const sortedCats = Object.entries(catCount).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  destroyChart('topCategory');
+  const ctx2 = document.getElementById('topCategoryChart').getContext('2d');
+  charts['topCategory'] = new Chart(ctx2, {
+    type: 'bar',
+    data: { labels: sortedCats.map(c => c[0].substring(0, 30)), datasets: [{ label: 'Frekuensi', data: sortedCats.map(c => c[1]), backgroundColor: '#1e3a5f' }] },
+    options: { responsive: true, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+  });
+}
+
+function renderTable(data) {
+  const table = document.getElementById('detailTable');
+  const cols = ['PROJECT', 'DATE', 'Call Offered (Inbound)', 'Accepted Call (Inbound)', 'Abandon Call (Inbound)', 'AHT (Inbound)', 'Realisasi SCR', 'SL', 'Total Digital', 'Informasi', 'Permintaan', 'Komplain'];
+  table.querySelector('thead tr').innerHTML = cols.map(c => `<th>${c}</th>`).join('');
+  table.querySelector('tbody').innerHTML = data.slice(0, 50).map(r => `<tr>${cols.map(c => {
+    const val = r[c] || '';
+    if (c === 'Realisasi SCR' || c === 'SL') {
+      const pct = parsePercent(val);
+      return `<td><span class="badge ${pct >= 95 ? 'badge-success' : pct >= 80 ? 'badge-warning' : 'badge-danger'}">${val}</span></td>`;
+    }
+    return `<td>${val}</td>`;
+  }).join('')}</tr>`).join('');
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + tabName).classList.add('active');
+}
+
+function updateAll() {
+  const data = getFilteredData();
+  const kpis = calculateKPIs(data);
+  renderKPIs(kpis);
+  renderCallCharts(data);
+  renderDigitalCharts(data);
+  renderSCRCharts(data);
+  renderTicketCharts(data);
+  renderTable(data);
+  document.getElementById('lastUpdate').textContent = 'Terakhir diperbarui: ' + new Date().toLocaleString('id-ID');
+}
+
+async function refreshData() {
+  document.getElementById('loading').classList.remove('hidden');
+  await fetchData();
+  populateFilters();
+  updateAll();
+  document.getElementById('loading').classList.add('hidden');
+}
+
+function toggleAutoRefresh() {
+  isAutoRefresh = !isAutoRefresh;
+  const btn = document.getElementById('autoBtn');
+  if (isAutoRefresh) {
+    btn.textContent = '⏸ Auto Refresh';
+    autoRefreshInterval = setInterval(refreshData, 30000);
+  } else {
+    btn.textContent = '▶ Auto Refresh';
+    clearInterval(autoRefreshInterval);
+  }
+}
+
+// Initialize
+document.getElementById('projectFilter').addEventListener('change', updateAll);
+document.getElementById('monthFilter').addEventListener('change', updateAll);
+
+window.addEventListener('DOMContentLoaded', async () => {
+  await refreshData();
+  autoRefreshInterval = setInterval(refreshData, 30000);
+});
+</script>
+</body>
+</html>
